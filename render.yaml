@@ -1,0 +1,39 @@
+# Render Blueprint. Deploys the API on the free tier.
+# The service boots, migrates the schema, and (via the cron job) syncs sources.
+#
+# Set STRIPE_SECRET_KEY / HUBSPOT_TOKEN / GOOGLE_ACCESS_TOKEN in the Render
+# dashboard to use real sources; without them the mock sources are used.
+# Set DATABASE_URL to your Supabase pooler connection string for real Postgres;
+# without it the service uses embedded PGlite (note: PGlite on the free tier is
+# ephemeral — it resets when the instance restarts, so use Supabase for prod).
+services:
+  - type: web
+    name: sync-and-metrics
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: API_KEY
+        generateValue: true
+      - key: NODE_VERSION
+        value: '22'
+      # - key: DATABASE_URL      # set in dashboard (Supabase pooler URI)
+      # - key: STRIPE_SECRET_KEY # set in dashboard (sk_test_...)
+      # - key: HUBSPOT_TOKEN     # set in dashboard (pat-...)
+      # - key: GOOGLE_ACCESS_TOKEN
+
+  # Optional: run an incremental sync every 15 minutes.
+  - type: cron
+    name: sync-job
+    runtime: node
+    plan: free
+    schedule: '*/15 * * * *'
+    buildCommand: npm install && npm run build
+    startCommand: node dist/scripts/runSync.js
+    envVars:
+      - fromService:
+          name: sync-and-metrics
+          type: web
+          envVarKey: DATABASE_URL
